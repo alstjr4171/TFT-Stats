@@ -1,0 +1,15 @@
+{
+  "name": "tft-stats",
+  "productName": "TFT Stats",
+  "version": "1.0.0",
+  "description": "롤체(TFT) 개인용 덱 티어표·초반 추천 데스크톱 앱 (Riot API)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/run.js"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^39.0.0"
+  }
+}

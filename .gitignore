@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.zip
+*.png
+data/
+matches*.jsonl
+settings.json
+names.json
+.env

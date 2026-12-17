@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://ddragon.leagueoflegends.com data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'">
+<title>TFT 통계</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="mark">TFT<span>통계</span></div>
+    <nav class="tabs">
+      <button class="tab active" data-view="tier">덱 티어표</button>
+      <button class="tab" data-view="early">초반 추천</button>
+      <button class="tab" data-view="collect">데이터 수집</button>
+    </nav>
+    <div class="status" id="status"></div>
+  </header>
+
+  <!-- 덱 티어표 -->
+  <main class="view active" id="view-tier">
+    <div class="toolbar">
+      <div class="seg" id="f-plat" aria-label="서버"></div>
+      <div class="seg" id="f-band" aria-label="로비 티어">
+        <button data-v="" class="on">모든 티어</button><button data-v="apex">챌·그마</button><button data-v="master">마스터</button><button data-v="diamond">다이아</button>
+      </div>
+      <div class="seg" id="f-style" aria-label="덱 종류">
+        <button data-v="" class="on">모든 덱</button><button data-v="reroll">리롤</button><button data-v="value">밸류</button>
+      </div>
+      <div class="seg" id="f-days" aria-label="기간">
+        <button data-v="0" class="on">전체 기간</button><button data-v="7">7일</button><button data-v="3">3일</button><button data-v="1">오늘</button>
+      </div>
+      <label class="minsel">패치
+        <select id="f-patch"><option value="latest">최신 패치</option><option value="">전체 패치</option></select>
+      </label>
+      <label class="minsel">최소
+        <select id="f-min"><option value="10">10판</option><option value="20" selected>20판</option><option value="50">50판</option><option value="100">100판</option></select>
+      </label>
+      <input id="f-search" type="search" placeholder="챔피언이나 시너지로 찾기">
+    </div>
+
+    <div class="board" id="board">
+      <p class="mysum" id="mysum" hidden></p>
+      <div class="colhead">
+        <span></span><span>덱</span><span>핵심 유닛</span>
+        <span class="r">평균 등수</span><span class="r">TOP 4</span><span class="r">1등</span><span class="r">픽률</span><span class="r">판수</span><span class="r me-col">나</span>
+      </div>
+      <div id="bands"></div>
+      <p class="foot" id="foot"></p>
+    </div>
+
+    <div class="empty" id="empty" hidden>
+      <h2>아직 모은 경기가 없어</h2>
+      <p>API 키를 넣고 수집을 한 번 돌리면 여기에 티어표가 생겨.</p>
+      <button class="btn primary" id="go-collect">데이터 수집하러 가기</button>
+    </div>
+  </main>
+
+  <!-- 초반 추천 -->
+  <main class="view" id="view-early">
+    <div class="minibar" id="minibar" hidden>
+      <span class="mb-title">초반 추천</span>
+      <input id="mini-op" type="range" min="40" max="100" step="5" value="100" title="투명도">
+      <button class="mb-btn" id="mini-reset" title="새 게임">새 게임</button>
+      <button class="mb-btn close" id="mini-close" title="닫기">×</button>
+    </div>
+    <div class="early">
+      <section class="early-in">
+        <div class="ein">
+          <div class="ein-h"><h3>재료</h3><small>클릭 +1 · 우클릭 −1</small></div>
+          <div class="ecomps" id="e-comps"></div>
+        </div>
+        <div class="ein">
+          <div class="ein-h"><h3>완성템</h3><small>이미 만든 템</small></div>
+          <div class="edone" id="e-done"></div>
+        </div>
+        <div class="ein">
+          <div class="ein-h"><h3>붙은 유닛</h3><small id="e-ucount">클릭해서 고르기</small></div>
+          <div class="egrid" id="e-grid"></div>
+        </div>
+        <div class="ein ewhere">
+          <p class="hint" id="e-basis"></p>
+          <div class="ebtns">
+            <button class="btn" id="e-reset">새 게임</button>
+            <button class="btn" id="e-mini">작은 창으로 띄우기</button>
+          </div>
+          <p class="hint">작은 창은 게임 위에 항상 떠 있어. Ctrl+Shift+T로 숨기기/보이기. 롤체는 테두리 없는 창 모드로 해줘.</p>
+        </div>
+      </section>
+      <section class="early-out">
+        <div class="eout-head"><h3>이렇게 가면 좋아</h3><small id="e-hint"></small></div>
+        <div id="e-recs"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- 데이터 수집 -->
+  <main class="view" id="view-collect">
+    <div class="collect">
+      <section class="setup">
+        <div class="step">
+          <div class="step-n">1</div>
+          <div class="step-body">
+            <h3>API 키 넣기</h3>
+            <p class="hint">developer.riotgames.com 에 로그인해서 받은 키. 개발 키는 24시간마다 새로 받아야 해. <button class="link" id="open-portal">사이트 열기</button></p>
+            <div class="keyrow">
+              <input id="key" type="password" placeholder="RGAPI-xxxxxxxx-xxxx-…" spellcheck="false" autocomplete="off">
+              <button class="btn" id="key-show">보기</button>
+              <button class="btn" id="key-test">키 확인</button>
+            </div>
+            <div class="keymsg" id="keymsg" hidden></div>
+            <div class="myid">
+              <label><span>내 라이엇 ID <small>(선택)</small></span><input id="riot-id" placeholder="이름#태그" spellcheck="false" autocomplete="off"></label>
+              <label><span>내 서버</span><select id="my-plat"></select></label>
+            </div>
+            <p class="hint">넣으면 내 랭크 경기도 따로 모아서 덱마다 "메타 성적 vs 내 성적"을 보여줘. 메타 통계에는 안 섞여.</p>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-n">2</div>
+          <div class="step-body">
+            <h3>서버와 대상 티어</h3>
+            <p class="hint">고른 티어마다 같은 수의 플레이어를 무작위로 뽑아. 다시 모을 때마다 다른 사람들 경기가 섞여 들어와.</p>
+            <div class="toggles" id="c-plat"></div>
+            <div class="toggles" id="c-tier">
+              <label><input type="checkbox" value="challenger">챌린저</label>
+              <label><input type="checkbox" value="grandmaster">그랜드마스터</label>
+              <label><input type="checkbox" value="master">마스터</label>
+              <label><input type="checkbox" value="diamond">다이아</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-n">3</div>
+          <div class="step-body">
+            <h3>얼마나 모을지</h3>
+            <p class="hint" id="patchinfo"></p>
+            <div class="nums">
+              <label><span>플레이어 수 (서버마다)</span><input type="number" id="n-players" min="5" max="300"></label>
+              <label><span>한 번에 받을 새 경기</span><input type="number" id="n-max" min="10" max="5000"></label>
+            </div>
+            <label class="repeat"><input type="checkbox" id="repeat"> 끝나면 <input type="number" id="repeat-min" min="5" max="240"> 분마다 다시 모으기</label>
+            <label class="repeat"><input type="checkbox" id="autostart"> 앱을 켜면 바로 수집 시작</label>
+            <p class="hint" id="eta"></p>
+          </div>
+        </div>
+
+        <div class="go">
+          <button class="btn primary big" id="start">수집 시작</button>
+          <button class="btn" id="stop" disabled>중지</button>
+        </div>
+        <p class="next" id="next" hidden></p>
+        <div class="err" id="err" hidden></div>
+      </section>
+
+      <section class="live">
+        <div class="tiles" id="tiles"></div>
+        <details class="logbox" open>
+          <summary>진행 기록</summary>
+          <div class="log" id="log"></div>
+        </details>
+        <div class="stored">
+          <div id="stored"></div>
+          <div class="stored-actions">
+            <button class="btn" id="prune-patch" title="지금 패치보다 이전 경기를 지워">지난 패치 정리</button>
+            <button class="btn" id="open-folder">데이터 폴더</button>
+            <button class="btn danger" id="clear">데이터 지우기</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
