@@ -10,6 +10,8 @@
 - **초반 추천**: 재료·완성템·붙은 유닛을 클릭해서 넣으면 어울리는 덱 추천 (다음 유닛, 캐리 템 우선순위)
   - 작은 창 모드 (Ctrl+Shift+T)
 - **데이터 수집**: 패치 단위 반복 수집, 내 Riot ID 경기 수집
+- **데이터 폴더**: 원드라이브 등으로 옮겨서 여러 PC가 같은 데이터 사용 (동시 수집은 잠금으로 막음)
+- **폰에서 보기**: 분석 결과와 화면을 `gh-pages` 브랜치에 올려 GitHub Pages로 봄 (내 전적은 안 올림)
 
 ## 실행
 ```
@@ -17,6 +19,12 @@ npm install
 npm start
 ```
 Riot 개발자 사이트(developer.riotgames.com)에서 받은 API 키를 "데이터 수집" 탭에 넣고 시작.
+
+## 폰에서 보기 설정
+1. 깃허브에서 fine-grained 토큰 만들기: 이 저장소만, Contents = Read and write
+2. 앱 "데이터 수집" 탭 → "폰에서 보기"에 붙여넣고 저장 → "지금 올리기"
+3. 저장소 Settings → Pages → Branch를 `gh-pages` / `(root)`로 저장
+4. `https://<아이디>.github.io/<저장소>/` 접속
 
 ## 참고
 - 증강·빌드업 과정은 Riot API에서 주지 않아서 없음.

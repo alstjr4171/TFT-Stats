@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const api = window.api;
+  const WEB = !!window.WEB; // 폰용 웹 페이지 (수집 없이 올려둔 결과만 봄)
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const pct = (v, d = 0) => (v * 100).toFixed(d) + '%';
@@ -46,6 +47,7 @@
     document.querySelectorAll('.view').forEach((s) => s.classList.toggle('active', s.id === 'view-' + v));
     if (v === 'tier') refreshSummary().then(loadStats);
     if (v === 'early') loadEarly();
+    if (v === 'collect' && !WEB) { renderDataDir(); api.web().then((w) => renderWeb(w)); }
   }
   $('go-collect').onclick = () => showView('collect');
 
@@ -845,6 +847,62 @@
   };
   $('open-portal').onclick = () => api.openPortal();
   $('open-folder').onclick = () => api.openFolder();
+
+  // ---------- 데이터 폴더 ----------
+  async function renderDataDir() {
+    const d = await api.dataDir();
+    $('dd-path').textContent = d.path + (d.isDefault ? ' (이 PC 안)' : '');
+    const onOd = d.oneDrive && d.path.toLowerCase() === d.oneDrive.toLowerCase();
+    $('dd-onedrive').hidden = onOd || !d.oneDrive;
+    $('dd-default').hidden = d.isDefault;
+    $('dd-msg').textContent = d.other ? `지금 다른 PC(${d.other})가 이 폴더로 수집 중이야. 여기선 보기만 하고 수집은 그쪽이 끝난 뒤에 해줘.`
+      : onOd ? '원드라이브에 있어. 다른 PC에서도 앱 설정에서 "원드라이브로 옮기기"를 누르면 같은 데이터를 써. 수집은 한 번에 한 PC만.'
+      : !d.oneDrive && d.isDefault ? '이 PC에서 원드라이브를 못 찾았어. 쓰려면 "다른 폴더 고르기"로 원드라이브 안 폴더를 골라줘.' : '';
+  }
+  async function moveDataDir(kind) {
+    const r = await api.setDataDir(kind);
+    if (r.canceled) return;
+    if (r.error) { $('dd-msg').textContent = r.error; return; }
+    const n = Object.values(r.moved || {}).reduce((a, b) => a + b, 0);
+    log(`데이터 폴더를 옮겼어: ${r.path}${n ? ` · 경기 ${fmt(n)}판 합침` : ''}`);
+    setSummary(r.summary); stats = null; earlyStats = null;
+    renderDataDir();
+  }
+  // ---------- 폰에서 보기 (웹 공개) ----------
+  function renderWeb(w, msg, bad) {
+    $('w-repo').value = w.repo || '';
+    $('w-auto').checked = w.auto;
+    $('w-token').placeholder = w.hasToken ? '저장된 토큰 있음 · 바꿀 때만 새로 붙여넣기' : 'github_pat_…';
+    const when = w.lastAt ? new Date(w.lastAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    const m = $('w-msg');
+    m.className = 'hint' + (bad ? ' badtxt' : '');
+    m.textContent = msg || (w.hasToken ? `웹 주소: ${w.url}${when ? ` · 마지막으로 올린 시각 ${when}` : ' · 아직 안 올렸어'}${w.lastMsg ? ` · ${w.lastMsg}` : ''}` : '토큰을 넣으면 여기서 바로 올릴 수 있어.');
+  }
+  $('w-tokenpage').onclick = () => api.openGithub('token');
+  $('w-pagespage').onclick = () => api.openGithub('pages');
+  $('w-open').onclick = () => api.openWeb();
+  $('w-auto').onchange = async () => renderWeb(await api.setWeb({ repo: $('w-repo').value, auto: $('w-auto').checked }));
+  $('w-repo').onchange = $('w-auto').onchange;
+  $('w-save').onclick = async () => {
+    const t = $('w-token').value.trim();
+    if (!t) return renderWeb(await api.web(), '토큰을 붙여넣어줘.', true);
+    renderWeb(await api.web(), '확인하는 중…');
+    const r = await api.webToken(t, $('w-repo').value);
+    $('w-token').value = '';
+    renderWeb(r.error ? await api.web() : r, r.error || r.msg, !!r.error);
+  };
+  $('w-token').addEventListener('input', () => { const k = $('w-token'); const c = k.value.replace(/[\s"'`]/g, ''); if (c !== k.value) k.value = c; });
+  $('w-publish').onclick = async () => {
+    const b = $('w-publish'); b.disabled = true; b.textContent = '올리는 중…';
+    const r = await api.publish();
+    b.disabled = false; b.textContent = '지금 올리기';
+    if (r.error) renderWeb(await api.web(), r.error, true);
+    else { renderWeb(r, `${r.msg} · 1~2분 뒤 ${r.url} 에 반영돼`); log(r.msg); }
+  };
+
+  $('dd-onedrive').onclick = () => moveDataDir('onedrive');
+  $('dd-pick').onclick = () => moveDataDir('pick');
+  $('dd-default').onclick = () => { if (confirm('이 PC 안의 원래 폴더로 되돌릴까? 지금 폴더의 경기도 합쳐서 가져와.')) moveDataDir('default'); };
   $('clear').onclick = async () => {
     if (!confirm('모은 경기 데이터를 전부 지울까? 되돌릴 수 없어.')) return;
     setSummary(await api.clearData()); stats = null; renderBoard();
@@ -963,9 +1021,43 @@
   });
   api.onNames(() => loadStats());
 
+  // 폰: 초반 추천 화면에서 입력 ↔ 추천 사이를 버튼으로 오감
+  function setupJump() {
+    const btn = el('button', 'ejump'); btn.hidden = true; document.body.append(btn);
+    const box = document.querySelector('#view-early .early'), out = document.querySelector('#view-early .early-out');
+    if (!box || !out) return;
+    const atRecs = () => out.getBoundingClientRect().top < window.innerHeight * 0.5;
+    const update = () => {
+      const on = $('view-early').classList.contains('active') && box.scrollHeight > box.clientHeight + 40;
+      btn.hidden = !on;
+      btn.textContent = atRecs() ? '↑ 재료·유닛 고르기' : '↓ 추천 덱 보기';
+    };
+    btn.onclick = () => { if (atRecs()) box.scrollTo({ top: 0, behavior: 'smooth' }); else out.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    box.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => setTimeout(update, 50)));
+    update();
+  }
+
+  function webStamp() {
+    const t = META.updatedAt ? new Date(META.updatedAt) : null;
+    if (!t) return;
+    const mins = Math.round((Date.now() - t) / 60000);
+    const ago = mins < 60 ? `${mins}분 전` : mins < 1440 ? `${Math.round(mins / 60)}시간 전` : `${Math.round(mins / 1440)}일 전`;
+    $('status').append(el('span', 'webstamp', ` · ${ago} 갱신`));
+  }
+
   // ---------- 시작 ----------
   (async () => {
-    META = await api.meta();
+    if (WEB) {
+      document.body.classList.add('web');
+      [document.querySelector('.tab[data-view="collect"]'), $('f-days'), $('f-patch').closest('label'), $('e-mini'), $('go-collect')]
+        .forEach((x) => x && x.classList.add('webhide'));
+    }
+    try { META = await api.meta(); } catch (e) {
+      if (WEB) { document.body.append(el('p', 'webfail', '아직 올라온 데이터가 없어. PC 앱에서 "지금 올리기"를 먼저 해줘.')); return; }
+      throw e;
+    }
     LABEL = { ...(META.allLabels || {}) };
     META.platforms.forEach((p) => (LABEL[p.id] = p.label));
     const s = await api.getSettings();
@@ -982,8 +1074,11 @@
     updateEta();
     setSummary(META.summary);
     renderTiles({});
+    if (!WEB) { renderDataDir(); renderWeb(await api.web()); }
     if (MINI) { showView('early'); return; }
     await loadStats();
+    setupJump();
+    if (WEB) { webStamp(); return; }
     if (!META.summary.total) showView('collect');
     if (s.autoStart !== false && s.apiKey) {
       log('앱을 켜서 자동으로 수집을 시작해.');

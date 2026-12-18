@@ -522,3 +522,108 @@ body.mini .rec-var { padding-left: 12px; }
 .ncell .lowtag { font-size: 10.5px; color: #8a9bb5; margin-top: 2px; white-space: nowrap; }
 .comp.lowrow .avg.low { opacity: .7; }
 .comp.lowrow .crow .stat { color: #8a9bb5; }
+
+/* 데이터 폴더 / 웹 공개 */
+.datadir, .webpub { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--line, #22324a); border-radius: 10px; background: #13202f; }
+.datadir h4, .webpub h4 { margin: 0 0 8px; font-size: 14px; }
+.datadir h4 small, .webpub h4 small { font-weight: 400; color: #8a9bb5; margin-left: 6px; font-size: 12px; }
+.dd-path { font-size: 12.5px; color: #c9d6ea; word-break: break-all; background: #0f1a27; border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; }
+.datadir .hint, .webpub .hint { margin: 8px 0 0; }
+.hint.badtxt { color: #ee7a7a; }
+.websteps { margin: 0 0 10px; padding-left: 18px; font-size: 13px; color: #c9d6ea; line-height: 1.6; }
+.websteps small { color: #8a9bb5; }
+.webpub .keyrow { margin-bottom: 8px; }
+
+/* 웹(폰) 모드 */
+.webhide { display: none !important; }
+body.web .me-col { display: none !important; }
+.webstamp { color: #8a9bb5; }
+.webfail { margin: 40px 20px; text-align: center; color: #c9d6ea; }
+
+/* ============ 폰 화면 (좁은 화면) ============ */
+@media (max-width: 720px) {
+  html, body { font-size: 13px; }
+  /* 상단 바 */
+  .bar { height: auto; flex-wrap: wrap; gap: 0 14px; padding: 8px 12px 0; }
+  .mark { font-size: 19px; }
+  .mark span { font-size: 13px; }
+  .tabs { order: 3; width: 100%; }
+  .tab { flex: 1; padding: 10px 4px; white-space: nowrap; }
+  .tab.active::after { left: 20%; right: 20%; }
+  .status { font-size: 11.5px; text-align: right; }
+  .status b { font-size: 13px; }
+
+  /* 도구줄: 가로로 밀어서 보기 */
+  .toolbar { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding: 10px 12px; scrollbar-width: none; }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .seg, .minsel { flex: none; }
+  .seg button { padding: 6px 10px; white-space: nowrap; }
+  #f-search { flex: none; width: 150px; margin-left: 0; }
+
+  /* 티어표: 한 덱 = 카드 3줄 (이름·평균 / 유닛 / 수치) */
+  .board { padding: 0 8px 20px; }
+  .colhead { display: none; }
+  .band { grid-template-columns: 30px minmax(0, 1fr); }
+  .band-tier { font-size: 22px; padding-top: 10px; border-left-width: 3px; }
+  .band-tier small { font-size: 13px; }
+  .crow, .board.has-mine .crow {
+    grid-template-columns: 44px repeat(3, minmax(0, 1fr)) 64px;
+    grid-template-areas: "lead name name name avg" "units units units units units" ". s1 s2 s3 s4";
+    row-gap: 6px; column-gap: 8px; padding: 10px 8px;
+  }
+  .crow > .lead { grid-area: lead; align-self: start; }
+  .crow > .cname { grid-area: name; }
+  .crow > .cunits { grid-area: units; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-top: 6px; }
+  .crow > .cunits::-webkit-scrollbar { display: none; }
+  .crow > .avg { grid-area: avg; font-size: 20px; align-self: start; }
+  .crow > .stat { text-align: left; font-size: 12px; }
+  .crow > .stat:nth-child(5) { grid-area: s1; } .crow > .stat:nth-child(6) { grid-area: s2; }
+  .crow > .stat:nth-child(7) { grid-area: s3; } .crow > .stat:nth-child(8) { grid-area: s4; }
+  .crow > .stat:nth-child(5)::before { content: "TOP4 "; color: var(--mute); }
+  .crow > .stat:nth-child(6)::before { content: "1등 "; color: var(--mute); }
+  .crow > .stat:nth-child(7)::before { content: "픽 "; color: var(--mute); }
+  .crow > .stat:nth-child(8)::after { content: "판"; color: var(--mute); }
+  .crow > .me-col { display: none !important; }
+  .ncell { flex-direction: row; align-items: baseline; gap: 4px; }
+  .ncell .lowtag { margin: 0; order: 2; }
+  .lead .hex.big { --s: 40px; }
+  .cname b { font-size: 14.5px; }
+  .cline { flex-wrap: wrap; row-gap: 3px; }
+  .tchips { flex-wrap: wrap; overflow: visible; }
+
+  /* 덱 상세: 한 줄로 쌓기 */
+  .detail { padding: 10px 8px 16px !important; }
+  .dtabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .dtabs button { white-space: nowrap; }
+  .dgrid, .dgrid.three, .dgrid.four, .rec-cols { grid-template-columns: minmax(0, 1fr) !important; }
+  .urow, .urow2 { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 8px 6px; }
+  .urow > :nth-child(n+4), .urow2 > :nth-child(n+4) { grid-column: 1 / -1; }
+  .itrow, .emrow { grid-template-columns: 26px minmax(0, 1fr) 60px 56px; gap: 8px; }
+  .placebars { height: 90px; }
+
+  /* 초반 추천: 위(입력) → 아래(추천)로 한 번에 스크롤 */
+  .early, .board.has-mine ~ .early { display: block; overflow-y: auto; }
+  .early-in { border-right: 0; border-bottom: 1px solid var(--line); padding: 14px 12px; overflow: visible; }
+  .early-out { padding: 14px 10px; overflow: visible; }
+  .edone { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .rec-head { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; padding: 12px 12px 6px; }
+  .rec-cols { padding: 10px 12px 12px; gap: 12px; }
+  .rec-var { padding: 0 12px 10px; }
+  .rec { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; padding: 12px; }
+  .rec-side .avg { font-size: 22px; }
+
+  body { word-break: keep-all; }
+  .dhead { flex-wrap: wrap; gap: 0; }
+  .dhead > :not(.dtabs) { width: 100%; padding: 4px 2px 8px; font-size: 12px; }
+  .dtabs { width: 100%; }
+  .dtab { flex: 1; padding: 10px 6px 9px; }
+  .ejump { display: block; }
+
+  /* 말풍선은 손가락으로 누를 때만 잠깐 */
+  .tip { max-width: calc(100vw - 24px); }
+}
+
+/* 폰: 초반 추천에서 입력 ↔ 추천 바로 가기 */
+.ejump { display: none; position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30;
+  background: var(--trim); color: #14202a; border: 0; border-radius: 999px; padding: 10px 20px; font-weight: 700; font-size: 14px; box-shadow: 0 6px 18px rgba(0,0,0,.45); cursor: pointer; }
+.ejump[hidden] { display: none !important; }

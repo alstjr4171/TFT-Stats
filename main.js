@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, globalShortcut, dialog, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { Store } = require('./lib/store');
@@ -9,10 +9,14 @@ const { analyze, patchOf } = require('./lib/analyze');
 const { latestPatch } = require('./lib/patches');
 const { COMPONENTS, SHORT, RECIPES } = require('./lib/recipes');
 const { PLATFORMS, ACTIVE } = require('./lib/riot');
+const DataDir = require('./lib/datadir');
+const Publish = require('./lib/publish');
 
 let win, store, mineStore, names, collector = null;
 
-const dataDir = () => path.join(app.getPath('userData'), 'data');
+const defaultDataDir = () => path.join(app.getPath('userData'), 'data');
+// 경기 데이터 폴더: 설정에서 바꿀 수 있음 (원드라이브에 두면 PC끼리 공유). API 키 같은 설정은 PC마다 따로
+const dataDir = () => loadSettings().dataDir || defaultDataDir();
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 
 const DEFAULTS = {
@@ -28,7 +32,10 @@ const DEFAULTS = {
   repeatMinutes: 20,
   autoStart: true,
   riotId: '',
-  myPlatform: 'KR'
+  myPlatform: 'KR',
+  dataDir: '',
+  webRepo: 'alstjr4171/TFT-Stats',
+  webAuto: true
 };
 const LIMITS = {
   dev: [{ count: 19, ms: 1000 }, { count: 95, ms: 120000 }],
@@ -90,31 +97,73 @@ app.whenReady().then(() => {
     if (!mini || mini.isDestroyed()) return openMini();
     if (mini.isVisible()) mini.hide(); else { mini.showInactive(); mini.setAlwaysOnTop(true, 'screen-saver'); }
   });
-  store = new Store(dataDir());
-  mineStore = new Store(dataDir(), 'mine.jsonl');
+  openStores();
   names = new Names(app.getPath('userData'));
   createWindow();
   names.refresh().then((v) => win && win.webContents.send('names:ready', v)).catch(() => {});
 });
-app.on('window-all-closed', () => { if (collector) collector.stop(); app.quit(); });
+app.on('window-all-closed', () => { if (collector) collector.stop(); try { DataDir.releaseLock(dataDir()); } catch {} app.quit(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 
-ipcMain.handle('meta', () => ({
-  platforms: ACTIVE.map((id) => ({ id, label: PLATFORMS[id].label, region: PLATFORMS[id].regional[0] })),
-  allLabels: Object.fromEntries(Object.entries(PLATFORMS).map(([id, p]) => [id, p.label])),
-  summary: store.summary(),
-  namesVersion: names.map.version,
-  recipes: { components: COMPONENTS, short: SHORT, list: RECIPES },
-  unlocks: require('./lib/unlocks').table(),
-  champs: Object.entries(names.map.champ || {}).map(([id, name]) => ({ id, name, cost: names.map.cost[id] || 1, img: names.img(id) }))
-}));
-ipcMain.handle('names:items', () => {
+function openStores() {
+  store = new Store(dataDir());
+  mineStore = new Store(dataDir(), 'mine.jsonl');
+}
+const collecting = () => !!(collector && collector.running) || !!waitTimer;
+// 다른 PC가 원드라이브로 데이터를 늘렸으면 다시 읽기 (내가 수집 중일 땐 안 함)
+function refreshStores() {
+  if (collecting()) return false;
+  const a = store.refreshIfChanged(), b = mineStore.refreshIfChanged();
+  return a || b;
+}
+
+ipcMain.handle('data:dir:get', () => {
+  const s = loadSettings();
+  const od = DataDir.oneDriveRoot();
+  return { path: dataDir(), isDefault: !s.dataDir, oneDrive: od ? path.join(od, 'TFT-Stats-data') : '', other: DataDir.otherCollector(dataDir()) };
+});
+ipcMain.handle('data:dir:set', async (_e, kind) => {
+  if (collecting()) return { error: '수집 중에는 못 옮겨. 중지하고 다시 해줘.' };
+  let target = '';
+  if (kind === 'default') target = defaultDataDir();
+  else if (kind === 'onedrive') {
+    const od = DataDir.oneDriveRoot();
+    if (!od) return { error: '이 PC에서 원드라이브 폴더를 못 찾았어. "다른 폴더"로 직접 골라줘.' };
+    target = path.join(od, 'TFT-Stats-data');
+  } else {
+    const r = await dialog.showOpenDialog(win, { title: '경기 데이터를 둘 폴더', properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    target = r.filePaths[0];
+  }
+  const from = dataDir();
+  let moved;
+  try { moved = DataDir.mergeInto(from, target); } catch (e) { return { error: `옮기다 실패했어: ${e.message}` }; }
+  saveSettings({ dataDir: target === defaultDataDir() ? '' : target });
+  openStores();
+  return { path: target, moved, summary: store.summary() };
+});
+
+function buildMeta() {
+  return {
+    platforms: ACTIVE.map((id) => ({ id, label: PLATFORMS[id].label, region: PLATFORMS[id].regional[0] })),
+    allLabels: Object.fromEntries(Object.entries(PLATFORMS).map(([id, p]) => [id, p.label])),
+    summary: store.summary(),
+    namesVersion: names.map.version,
+    recipes: { components: COMPONENTS, short: SHORT, list: RECIPES },
+    unlocks: require('./lib/unlocks').table(),
+    champs: champList()
+  };
+}
+const champList = () => Object.entries(names.map.champ || {}).map(([id, name]) => ({ id, name, cost: names.map.cost[id] || 1, img: names.img(id) }));
+function itemImgs() {
   // 한국어 아이템 이름 → 이미지 (재료 버튼, 완성템 아이콘용)
   const out = {};
   for (const [id, name] of Object.entries(names.map.item || {})) if (!out[name]) out[name] = names.img(id);
   return out;
-});
-ipcMain.handle('names:champs', () => Object.entries(names.map.champ || {}).map(([id, name]) => ({ id, name, cost: names.map.cost[id] || 1, img: names.img(id) })));
+}
+ipcMain.handle('meta', () => buildMeta());
+ipcMain.handle('names:items', () => itemImgs());
+ipcMain.handle('names:champs', () => champList());
 ipcMain.handle('settings:get', () => loadSettings());
 ipcMain.handle('settings:set', (_e, s) => saveSettings(s));
 
@@ -147,6 +196,63 @@ function patchStartInfo(platforms) {
   return { startMs: fallback, patch: keys[0] ? keys[0].split(':')[1] : '', source: 'fallback' };
 }
 
+// ---------- 웹 공개 (GitHub Pages) ----------
+// 토큰은 윈도우 계정으로 암호화해서 이 PC 설정에만 저장 (화면 쪽으로는 안 보냄)
+function getToken() {
+  const s = loadSettings();
+  if (!s.webTokenEnc) return '';
+  try { return safeStorage.decryptString(Buffer.from(s.webTokenEnc, 'base64')); } catch { return ''; }
+}
+function webInfo() {
+  const s = loadSettings();
+  return { repo: s.webRepo, auto: s.webAuto !== false, hasToken: !!s.webTokenEnc, url: Publish.pagesUrl(s.webRepo || 'x/x'), lastAt: s.webLastAt || 0, lastMsg: s.webLastMsg || '' };
+}
+let publishing = null;
+async function doPublish(reason) {
+  if (publishing) return publishing;
+  publishing = (async () => {
+    const s = loadSettings(), token = getToken();
+    if (!token) return { error: '깃허브 토큰을 먼저 넣어줘.' };
+    refreshStores();
+    try {
+      const files = {
+        ...Publish.siteFiles(path.join(__dirname, 'ui')),
+        ...Publish.dataFiles((f) => analyze(store.matches, names, f, []), { ...buildMeta(), itemImgs: itemImgs(), patchInfo: patchStartInfo([]) })
+      };
+      const r = await Publish.pushSite({ token, repo: s.webRepo, files, message: `웹 갱신 (${reason}) · 경기 ${store.matches.length}판` });
+      const msg = r.changed ? `웹 갱신 완료 · 파일 ${r.uploaded}개 올림` : '웹: 바뀐 게 없어서 그대로 둠';
+      saveSettings({ webLastAt: Date.now(), webLastMsg: msg });
+      return { ok: true, msg, ...webInfo() };
+    } catch (e) {
+      const msg = Publish.explain(e, s.webRepo);
+      saveSettings({ webLastMsg: msg });
+      return { error: msg };
+    }
+  })();
+  try { return await publishing; } finally { publishing = null; }
+}
+ipcMain.handle('web:get', () => webInfo());
+ipcMain.handle('web:set', (_e, o) => { saveSettings({ webRepo: String(o.repo || '').trim() || DEFAULTS.webRepo, webAuto: !!o.auto }); return webInfo(); });
+ipcMain.handle('web:token', async (_e, token, repo) => {
+  token = String(token || '').trim();
+  if (!token) { saveSettings({ webTokenEnc: '' }); return { ok: true, msg: '토큰을 지웠어.', ...webInfo() }; }
+  if (!safeStorage.isEncryptionAvailable()) return { error: '이 PC에서 암호화 저장을 쓸 수 없어서 토큰을 저장 못 해.' };
+  repo = String(repo || '').trim() || loadSettings().webRepo;
+  try {
+    const r = await Publish.checkToken(token, repo);
+    saveSettings({ webRepo: repo, webTokenEnc: safeStorage.encryptString(token).toString('base64') });
+    return { ok: true, msg: `토큰 확인 · ${r.fullName}${r.private ? ' (아직 비공개라 웹 페이지는 공개로 바꾼 뒤에 열려)' : ''}`, ...webInfo() };
+  } catch (e) { return { error: Publish.explain(e, repo) }; }
+});
+ipcMain.handle('web:publish', () => doPublish('직접'));
+ipcMain.handle('open:web', () => shell.openExternal(webInfo().url));
+ipcMain.handle('open:github', (_e, which) => {
+  const repo = loadSettings().webRepo;
+  const url = which === 'token' ? 'https://github.com/settings/personal-access-tokens/new'
+    : which === 'pages' ? `https://github.com/${repo}/settings/pages` : `https://github.com/${repo}/settings`;
+  return shell.openExternal(url);
+});
+
 let stopRequested = false;
 let waitTimer = null, waitResolve = null;
 const send = (ch, v) => win && !win.isDestroyed() && win.webContents.send(ch, v);
@@ -157,7 +263,16 @@ ipcMain.handle('collect:start', async (_e, opts) => {
   if (collector && collector.running) return { error: '이미 수집 중이야' };
   const s = saveSettings({ ...opts, v2: true, v3: true });
   if (!s.apiKey) return { error: 'API 키를 먼저 넣어줘' };
+  const other = DataDir.otherCollector(dataDir());
+  if (other) return { error: `다른 PC(${other})에서 같은 데이터 폴더로 수집 중이야. 두 PC가 동시에 쓰면 파일이 꼬여서 여기선 안 할게. 그쪽을 끄고 10분쯤 뒤에 다시 해줘.` };
+  refreshStores();
   stopRequested = false;
+  const lockDir = dataDir();
+  DataDir.touchLock(lockDir);
+  const beat = setInterval(() => DataDir.touchLock(lockDir), 60000);
+  try { return await collectLoop(s); } finally { clearInterval(beat); DataDir.releaseLock(lockDir); }
+});
+async function collectLoop(s) {
   let result = {};
   let round = 0;
   for (;;) {
@@ -191,6 +306,11 @@ ipcMain.handle('collect:start', async (_e, opts) => {
       }
     }
     send('collect:round', { summary: store.summary(), round });
+    // 자동 웹 갱신: 한 시간에 한 번까지
+    const ws = loadSettings();
+    if (ws.webAuto !== false && ws.webTokenEnc && Date.now() - (ws.webLastAt || 0) > 55 * 60000) {
+      doPublish('자동').then((r) => send('collect:log', r.error ? `웹 갱신 실패: ${r.error}` : r.msg));
+    }
     if (!s.repeat || result.aborted || result.authError || stopRequested) break;
     const nextAt = Date.now() + Math.max(5, Number(s.repeatMinutes) || 20) * 60000;
     send('collect:wait', { nextAt });
@@ -200,7 +320,7 @@ ipcMain.handle('collect:start', async (_e, opts) => {
     if (stopRequested) { result = { ...result, aborted: true }; break; }
   }
   return { ...result, summary: store.summary() };
-});
+}
 ipcMain.handle('key:test', async (_e, apiKey, platform) => {
   const { RiotClient } = require('./lib/riot');
   const c = new RiotClient({ apiKey: String(apiKey || '').trim() });
@@ -221,7 +341,7 @@ ipcMain.handle('collect:stop', () => {
   return true;
 });
 
-ipcMain.handle('stats:get', (_e, filters) => analyze(store.matches, names, filters || {}, mineStore.matches));
+ipcMain.handle('stats:get', (_e, filters) => { refreshStores(); return analyze(store.matches, names, filters || {}, mineStore.matches); });
 // 오래된 경기 정리: 'season' = 지난 시즌, 'patch' = 지금 패치 이전 전부
 ipcMain.handle('data:prune', (_e, kind) => {
   const latestSet = store.matches.reduce((m, x) => Math.max(m, x.set || 0), 0);
@@ -233,6 +353,6 @@ ipcMain.handle('data:prune', (_e, kind) => {
   return { removed, summary: store.summary() };
 });
 ipcMain.handle('data:clear', () => { store.clear(); return store.summary(); });
-ipcMain.handle('data:summary', () => store.summary());
+ipcMain.handle('data:summary', () => { refreshStores(); return store.summary(); });
 ipcMain.handle('open:portal', () => shell.openExternal('https://developer.riotgames.com/'));
 ipcMain.handle('open:folder', () => shell.openPath(dataDir()));
