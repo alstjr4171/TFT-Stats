@@ -47,7 +47,7 @@
     document.querySelectorAll('.view').forEach((s) => s.classList.toggle('active', s.id === 'view-' + v));
     if (v === 'tier') refreshSummary().then(loadStats);
     if (v === 'early') loadEarly();
-    if (v === 'collect' && !WEB) { renderDataDir(); api.web().then((w) => renderWeb(w)); }
+    if (v === 'collect' && !WEB) { renderDataDir(); renderGh(); }
   }
   $('go-collect').onclick = () => showView('collect');
 
@@ -823,7 +823,7 @@
   const saveQuiet = () => api.setSettings({ riotId: $('riot-id').value.trim(), myPlatform: $('my-plat').value, autoStart: $('autostart').checked });
   $('riot-id').onchange = saveQuiet; $('my-plat').onchange = saveQuiet; $('autostart').onchange = saveQuiet;
   $('prune-patch').onclick = async () => {
-    if (!confirm('지금 패치보다 이전 경기(지난 시즌 포함)를 지울까? 되돌릴 수 없어.')) return;
+    if (!confirm('지금 패치보다 이전 경기(지난 시즌 포함)를 지울까? 지우기 전에 데이터 폴더 안 backup 폴더에 복사본을 남겨.')) return;
     const r = await api.prune('patch');
     log(`지난 패치 경기 ${fmt(r.removed)}판 정리했어.`);
     setSummary(r.summary); stats = null;
@@ -851,6 +851,7 @@
   // ---------- 데이터 폴더 ----------
   async function renderDataDir() {
     const d = await api.dataDir();
+    $('datadir').hidden = !d.oneDrive && d.isDefault; // 원드라이브도 없고 기본 위치면 숨김 (깃허브 백업을 쓰면 됨)
     $('dd-path').textContent = d.path + (d.isDefault ? ' (이 PC 안)' : '');
     const onOd = d.oneDrive && d.path.toLowerCase() === d.oneDrive.toLowerCase();
     $('dd-onedrive').hidden = onOd || !d.oneDrive;
@@ -868,43 +869,64 @@
     setSummary(r.summary); stats = null; earlyStats = null;
     renderDataDir();
   }
-  // ---------- 폰에서 보기 (웹 공개) ----------
+  // ---------- 깃허브 연결: 데이터 백업 + 폰에서 보기 ----------
+  const whenTxt = (t) => (t ? new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+  const say2 = (id, text, bad) => { const m = $(id); m.className = 'hint' + (bad ? ' badtxt' : ''); m.textContent = text || ''; };
   function renderWeb(w, msg, bad) {
     $('w-repo').value = w.repo || '';
     $('w-auto').checked = w.auto;
     $('w-token').placeholder = w.hasToken ? '저장된 토큰 있음 · 바꿀 때만 새로 붙여넣기' : 'github_pat_…';
-    const when = w.lastAt ? new Date(w.lastAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-    const m = $('w-msg');
-    m.className = 'hint' + (bad ? ' badtxt' : '');
-    m.textContent = msg || (w.hasToken ? `웹 주소: ${w.url}${when ? ` · 마지막으로 올린 시각 ${when}` : ' · 아직 안 올렸어'}${w.lastMsg ? ` · ${w.lastMsg}` : ''}` : '토큰을 넣으면 여기서 바로 올릴 수 있어.');
+    say2('w-msg', msg || (w.hasToken ? `주소: ${w.url}${w.lastAt ? ` · 마지막 ${whenTxt(w.lastAt)}` : ' · 아직 안 올렸어'}${w.lastMsg ? ` · ${w.lastMsg}` : ''}` : ''), bad);
   }
+  function renderSync(d, msg, bad) {
+    $('d-repo').value = d.repo || '';
+    $('d-auto').checked = d.auto;
+    $('g-datarepo').textContent = (d.repo || '').split('/')[1] || 'TFT-Stats-data';
+    say2('d-msg', msg || (d.hasToken ? `${d.lastAt ? `마지막으로 올린 시각 ${whenTxt(d.lastAt)}` : '아직 안 올렸어'}${d.lastMsg ? ` · ${d.lastMsg}` : ''}` : '토큰을 넣으면 쓸 수 있어. 다른 PC에서는 같은 토큰을 넣고 "받아오기"를 누르면 돼.'), bad);
+  }
+  async function renderGh() { renderWeb(await api.web()); renderSync(await api.sync()); }
   $('w-tokenpage').onclick = () => api.openGithub('token');
   $('w-pagespage').onclick = () => api.openGithub('pages');
   $('w-open').onclick = () => api.openWeb();
   $('w-auto').onchange = async () => renderWeb(await api.setWeb({ repo: $('w-repo').value, auto: $('w-auto').checked }));
   $('w-repo').onchange = $('w-auto').onchange;
+  $('d-auto').onchange = async () => renderSync(await api.setSync({ repo: $('d-repo').value, auto: $('d-auto').checked }));
+  $('d-repo').onchange = $('d-auto').onchange;
   $('w-save').onclick = async () => {
     const t = $('w-token').value.trim();
-    if (!t) return renderWeb(await api.web(), '토큰을 붙여넣어줘.', true);
-    renderWeb(await api.web(), '확인하는 중…');
-    const r = await api.webToken(t, $('w-repo').value);
+    if (!t) return say2('g-msg', '토큰을 붙여넣어줘.', true);
+    say2('g-msg', '확인하는 중…');
+    await api.setSync({ repo: $('d-repo').value, auto: $('d-auto').checked });
+    await api.setWeb({ repo: $('w-repo').value, auto: $('w-auto').checked });
+    const r = await api.webToken(t);
     $('w-token').value = '';
-    renderWeb(r.error ? await api.web() : r, r.error || r.msg, !!r.error);
+    say2('g-msg', r.error || r.msg, !!r.error);
+    renderWeb(await api.web()); renderSync(await api.sync());
   };
   $('w-token').addEventListener('input', () => { const k = $('w-token'); const c = k.value.replace(/[\s"'`]/g, ''); if (c !== k.value) k.value = c; });
-  $('w-publish').onclick = async () => {
-    const b = $('w-publish'); b.disabled = true; b.textContent = '올리는 중…';
+  async function busy(id, label, fn) {
+    const b = $(id); const old = b.textContent; b.disabled = true; b.textContent = label;
+    try { return await fn(); } finally { b.disabled = false; b.textContent = old; }
+  }
+  $('w-publish').onclick = () => busy('w-publish', '올리는 중…', async () => {
     const r = await api.publish();
-    b.disabled = false; b.textContent = '지금 올리기';
     if (r.error) renderWeb(await api.web(), r.error, true);
     else { renderWeb(r, `${r.msg} · 1~2분 뒤 ${r.url} 에 반영돼`); log(r.msg); }
+  });
+  const afterSync = async (r) => {
+    if (r.error) return renderSync(await api.sync(), r.error, true);
+    renderSync(r, r.msg); log(`데이터 백업: ${r.msg}`);
+    if (r.summary) { setSummary(r.summary); stats = null; earlyStats = null; }
   };
+  $('d-push').onclick = () => busy('d-push', '올리는 중…', async () => afterSync(await api.syncPush()));
+  $('d-pull').onclick = () => busy('d-pull', '받는 중…', async () => afterSync(await api.syncPull()));
 
   $('dd-onedrive').onclick = () => moveDataDir('onedrive');
   $('dd-pick').onclick = () => moveDataDir('pick');
   $('dd-default').onclick = () => { if (confirm('이 PC 안의 원래 폴더로 되돌릴까? 지금 폴더의 경기도 합쳐서 가져와.')) moveDataDir('default'); };
   $('clear').onclick = async () => {
-    if (!confirm('모은 경기 데이터를 전부 지울까? 되돌릴 수 없어.')) return;
+    if (!confirm(`모은 경기 ${fmt(META.summary.total)}판을 전부 지울까?`)) return;
+    if (!confirm('정말 지울 거야? 한 번 더 확인할게. (지우기 전에 데이터 폴더 안 backup 폴더에 복사본을 하나 남겨)')) return;
     setSummary(await api.clearData()); stats = null; renderBoard();
   };
 
@@ -1074,7 +1096,7 @@
     updateEta();
     setSummary(META.summary);
     renderTiles({});
-    if (!WEB) { renderDataDir(); renderWeb(await api.web()); }
+    if (!WEB) { renderDataDir(); renderGh(); }
     if (MINI) { showView('early'); return; }
     await loadStats();
     setupJump();

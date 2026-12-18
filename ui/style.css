@@ -627,3 +627,11 @@ body.web .me-col { display: none !important; }
 .ejump { display: none; position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30;
   background: var(--trim); color: #14202a; border: 0; border-radius: 999px; padding: 10px 20px; font-weight: 700; font-size: 14px; box-shadow: 0 6px 18px rgba(0,0,0,.45); cursor: pointer; }
 .ejump[hidden] { display: none !important; }
+.webpub h5 { margin: 16px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.webpub h5 small { font-weight: 400; color: #8a9bb5; margin-left: 6px; font-size: 12px; }
+.websteps code { background: #0f1a27; padding: 0 5px; border-radius: 4px; }
+.webpub .keyrow { display: flex; gap: 8px; }
+.webpub .keyrow input { flex: 1; min-width: 0; background: #0b1620; border: 1px solid var(--line2); border-radius: 8px; padding: 8px 12px; font-size: 13px; color: var(--text); }
+.webpub .keyrow input:focus { border-color: var(--trim); outline: none; }
+.webpub .keyrow input::placeholder { color: var(--mute); }
+.webpub .stored-actions { margin: 4px 0 6px; }

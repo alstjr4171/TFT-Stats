@@ -13,9 +13,15 @@ global.fetch = async (url, opt) => {
   const ok = (j, s = 200) => ({ ok: true, status: s, text: async () => JSON.stringify(j) });
   const no = (s) => ({ ok: false, status: s, text: async () => JSON.stringify({ message: 'x' }) });
   if (m === 'GET' && u === '') return ok({ full_name: 'me/repo', private: false, permissions: { push: true } });
-  if (m === 'GET' && u.startsWith('/git/ref/heads/')) { const r = db.refs[u.slice(15)]; return r ? ok({ object: { sha: r } }) : no(404); }
+  if (m === 'GET' && u.startsWith('/git/ref/heads/')) { const r = db.refs[u.slice(15)]; return r ? ok({ object: { sha: r } }) : no(Object.keys(db.refs).length ? 404 : 409); }
   if (m === 'GET' && u.startsWith('/git/commits/')) return ok({ tree: { sha: db.commits[u.slice(13)].tree } });
   if (m === 'GET' && u.startsWith('/git/trees/')) return ok({ tree: db.trees[u.slice(11).split('?')[0]] });
+  if (m === 'PUT' && u.startsWith('/contents/')) { // 빈 저장소에 첫 파일
+    const b = Buffer.from(body.content, 'base64'); const bs = Publish.gitBlobSha(b); db.blobs[bs] = b;
+    const t = sha(); db.trees[t] = [{ path: u.slice(10), type: 'blob', sha: bs }];
+    const c = sha(); db.commits[c] = { tree: t, parents: [] }; db.refs[body.branch || 'main'] = c; return ok({}, 201);
+  }
+  if (m === 'GET' && u.startsWith('/git/blobs/')) return ok({ content: db.blobs[u.slice(11)].toString('base64') });
   if (m === 'POST' && u === '/git/blobs') { blobPosts++; const b = Buffer.from(body.content, 'base64'); const s = Publish.gitBlobSha(b); db.blobs[s] = b; return ok({ sha: s }, 201); }
   if (m === 'POST' && u === '/git/trees') { const s = sha(); db.trees[s] = body.tree; return ok({ sha: s }, 201); }
   if (m === 'POST' && u === '/git/commits') { const s = sha(); db.commits[s] = body; return ok({ sha: s }, 201); }
@@ -37,6 +43,16 @@ global.fetch = async (url, opt) => {
   assert.ok((await Publish.checkToken('T', 'me/repo')).fullName === 'me/repo');
   assert.ok(Publish.explain({ status: 401 }, 'me/repo').includes('토큰'));
   assert.strictEqual(Publish.pagesUrl('alstjr4171/TFT-Stats'), 'https://alstjr4171.github.io/TFT-Stats/');
+  // 데이터 저장소: 빈 저장소 → 올리기 → 읽기 (새 저장소처럼 비움)
+  db.refs = {};
+  const zlib = require('zlib');
+  r = await Publish.pushFiles({ token: 'T', repo: 'me/repo', branch: 'main', files: { 'matches.jsonl.gz': zlib.gzipSync('{"id":"x"}\n') }, message: 'd1' });
+  assert.ok(r.changed && r.removed === 1, 'empty repo bootstrapped and .keep removed');
+  const rd = await Publish.readFiles({ token: 'T', repo: 'me/repo', branch: 'main', paths: ['matches.jsonl.gz', 'mine.jsonl.gz'] });
+  assert.strictEqual(zlib.gunzipSync(rd.files['matches.jsonl.gz']).toString(), '{"id":"x"}\n');
+  assert.ok(!rd.files['mine.jsonl.gz']);
+  const none = await Publish.readFiles({ token: 'T', repo: 'me/repo', branch: 'nobranch', paths: ['a'] });
+  assert.ok(none.empty);
   console.log('publish OK');
 
   // --- 데이터 폴더 합치기 + 잠금

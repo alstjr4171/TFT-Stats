@@ -169,7 +169,38 @@
             <button class="btn danger" id="clear">데이터 지우기</button>
           </div>
         </div>
-        <div class="datadir">
+        <div class="webpub" id="ghbox">
+          <h4>깃허브 연결 <small>데이터 백업과 폰에서 보기에 같이 씀</small></h4>
+          <ol class="websteps">
+            <li>깃허브에 <b>비공개</b> 저장소 <code id="g-datarepo">TFT-Stats-data</code> 를 빈 채로 만들기</li>
+            <li>토큰 만들기 <button class="link" id="w-tokenpage">토큰 만드는 곳</button><br><small>Repository access는 <b>Only select repositories</b>로 TFT-Stats와 TFT-Stats-data 둘 다, Permissions의 <b>Contents</b>는 Read and write</small></li>
+            <li>아래에 붙여넣고 저장</li>
+          </ol>
+          <div class="keyrow">
+            <input id="w-token" type="password" placeholder="github_pat_…" spellcheck="false" autocomplete="off">
+            <button class="btn" id="w-save">토큰 저장</button>
+          </div>
+          <p class="hint" id="g-msg"></p>
+
+          <h5>데이터 백업</h5>
+          <div class="keyrow"><input id="d-repo" placeholder="아이디/저장소" spellcheck="false" autocomplete="off"></div>
+          <div class="stored-actions">
+            <button class="btn primary" id="d-push">깃허브에 올리기</button>
+            <button class="btn" id="d-pull">깃허브에서 받아오기</button>
+          </div>
+          <label class="repeat"><input type="checkbox" id="d-auto"> 수집이 끝나면 한 시간에 한 번 자동으로 올리기</label>
+          <p class="hint" id="d-msg"></p>
+
+          <h5>폰에서 보기 <small>저장소를 공개로 바꾼 뒤 Pages를 gh-pages 브랜치로 켜야 열려 <button class="link" id="w-pagespage">Pages 설정 열기</button></small></h5>
+          <div class="keyrow"><input id="w-repo" placeholder="아이디/저장소" spellcheck="false" autocomplete="off"></div>
+          <div class="stored-actions">
+            <button class="btn" id="w-publish">웹에 올리기</button>
+            <button class="btn" id="w-open">웹 페이지 열기</button>
+          </div>
+          <label class="repeat"><input type="checkbox" id="w-auto"> 수집이 끝나면 한 시간에 한 번 자동으로 올리기</label>
+          <p class="hint" id="w-msg"></p>
+        </div>
+        <div class="datadir" id="datadir">
           <h4>데이터 폴더 <small>원드라이브에 두면 다른 PC에서도 같은 데이터를 써</small></h4>
           <div class="dd-path" id="dd-path"></div>
           <div class="stored-actions">
@@ -178,27 +209,6 @@
             <button class="btn" id="dd-default" hidden>원래 위치로</button>
           </div>
           <p class="hint" id="dd-msg"></p>
-        </div>
-        <div class="webpub" id="webpub">
-          <h4>폰에서 보기 <small>분석 결과를 깃허브 페이지로 올려서 폰 브라우저로 봐</small></h4>
-          <ol class="websteps">
-            <li>깃허브에서 토큰 만들기 <button class="link" id="w-tokenpage">토큰 만드는 곳</button><br><small>Repository access는 이 저장소만, Permissions에서 Contents를 Read and write로. 만료는 원하는 기간으로.</small></li>
-            <li>아래에 붙여넣고 저장 → "지금 올리기"</li>
-            <li>처음 한 번만: 저장소 설정에서 Pages를 gh-pages 브랜치로 켜기 <button class="link" id="w-pagespage">Pages 설정 열기</button></li>
-          </ol>
-          <div class="keyrow">
-            <input id="w-repo" placeholder="아이디/저장소" spellcheck="false" autocomplete="off">
-          </div>
-          <div class="keyrow">
-            <input id="w-token" type="password" placeholder="github_pat_… (저장돼 있으면 비워둬도 돼)" spellcheck="false" autocomplete="off">
-            <button class="btn" id="w-save">토큰 저장</button>
-          </div>
-          <label class="repeat"><input type="checkbox" id="w-auto"> 수집이 끝나면 한 시간에 한 번 자동으로 올리기</label>
-          <div class="stored-actions">
-            <button class="btn primary" id="w-publish">지금 올리기</button>
-            <button class="btn" id="w-open">웹 페이지 열기</button>
-          </div>
-          <p class="hint" id="w-msg"></p>
         </div>
       </section>
     </div>
