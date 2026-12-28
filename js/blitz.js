@@ -107,6 +107,30 @@ function bzOf(c) {
   BZMAP.set(c.key, r);
   return r;
 }
+// Blitz 짝이 없는 덱의 레벨별 보드: 모든 Blitz 덱의 그 레벨 보드 중 우리 덱 유닛이 가장 많은 것 하나
+//  4~7레벨만 (8레벨부터는 완성 보드와 가까워야 하는데 다른 덱의 보드라 안 맞음). 영웅 증강 덱은 뺌
+//  보드의 절반 이상이 우리 덱에 자주(POOL.keep 이상) 나오는 유닛이어야 함. 그런 보드가 없는 레벨은 비움
+//  돌려주는 것: [{ lv, b: 보드, from: 그 보드를 쓴 Blitz 덱, temp: 우리 덱에서 잘 안 쓰는 유닛 id }]
+const POOL = { lvs: [4, 5, 6, 7], keep: 0.3, half: 0.5, minN: 100 };
+function bzPool(c) {
+  if (!BZN || !c.units) return [];
+  const rate = (id) => c.units[id] || 0;
+  return POOL.lvs.map((lv) => {
+    let best = null, bv = 0;
+    BZN.forEach((d) => {
+      if (/_HeroAugment/.test(d.name)) return;
+      ((d.levels || {})[lv] || []).forEach((b) => {
+        if (b.n < POOL.minN || b.u.length < lv - 1) return;
+        const temp = b.u.filter((id) => rate(id) < POOL.keep);
+        if (1 - temp.length / b.u.length < POOL.half) return;
+        // 유닛 등장률 평균 + 판수 많은 쪽 조금 가산
+        const v = b.u.reduce((s, id) => s + rate(id), 0) / b.u.length + 0.03 * Math.log10(b.n);
+        if (v > bv) { bv = v; best = { lv, b, from: d, temp }; }
+      });
+    });
+    return best;
+  }).filter(Boolean);
+}
 // 최종 캐리 템을 초반에 누가 들었나 (Blitz): 가장 많은 기록 하나. 빌드업 탭(tier.js)에 씀
 //  n이 BZC.bzMin(보드와 같은 기준) 미만이면 low: "판수 적음"을 붙여 보여 줌
 function bzHolder(c) {

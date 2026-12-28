@@ -461,7 +461,8 @@ function tabUnits(body, c) {
 // Blitz 배치판: 칸 0~27 = 7칸 × 4줄. Blitz 기록에서 탱커가 0~6, 캐리가 21~27이라 0~6(앞줄)을 위에 그림 (상대 쪽이 위)
 //  pos = { 유닛 id: 칸 }, 줄마다 반 칸씩 엇갈림. carry에 든 유닛은 노란 테두리. 그릴 유닛이 없으면 null
 //  itemsOf(id): 그 유닛 밑에 붙일 템 [{ img, name }] (큰 판만)
-function posBoard(pos, carry, small, itemsOf) {
+//  temp: 흐리게 그릴 유닛 id (나중에 빼는 임시 유닛)
+function posBoard(pos, carry, small, itemsOf, temp) {
   const at = {};
   Object.entries(pos || {}).forEach(([id, i]) => { const u = CHAMPS.find((x) => x.id === id); if (u && i >= 0 && i < 28) at[i] = u; });
   if (!Object.keys(at).length) return null;
@@ -476,6 +477,7 @@ function posBoard(pos, carry, small, itemsOf) {
       const its = !small && itemsOf ? itemsOf(u.id) : [];
       if (its.length) { const ib = el('span', 'pitems'); its.forEach((it) => ib.append(icon(it.img, it.name))); h.append(ib); }
       if ((carry || []).includes(u.id)) h.classList.add('pcarry');
+      if ((temp || []).includes(u.id)) h.classList.add('ptemp');
       row.append(h);
     }
     g.append(row);
@@ -496,7 +498,9 @@ function usualRow(id, u) {
   const top = u && u.items && u.items[0];
   return top && typeof TANK_ITEMS !== 'undefined' && TANK_ITEMS.has(top.name) ? 0 : 3;
 }
+const bzName = (B) => B.name.replace(/DA_|19/g, '').replace(/_HeroAugment/g, '(영웅 증강)');
 // Blitz 짝이 없거나 안 맞는 덱: 우리 기록 핵심 유닛(등장 50% 이상, 최대 10명)으로 판을 그림
+//  4~7레벨은 다른 Blitz 덱의 보드 중 이 덱 유닛이 가장 많은 것을 탭으로 붙임 (blitz.js bzPool)
 //  앞(보통 1.5줄보다 앞에 서는 유닛)은 맨 앞줄, 나머지는 맨 뒷줄에 가운데부터. 줄이 차면 그 안쪽 줄로
 function ourBoard(box, c) {
   const units = c.core.filter((u) => u.rate >= 0.5 && CHAMPS.some((x) => x.id === u.id)).sort((a, b) => b.rate - a.rate).slice(0, 10);
@@ -509,10 +513,28 @@ function ourBoard(box, c) {
   // 캐리 먼저 (뒷줄 가운데), 그다음 자주 나오는 순
   units.sort((a, b) => (b.id === c.carryId) - (a.id === c.carryId)).forEach((u) => place(u.id, u.id !== c.carryId && usualRow(u.id, u) < 1.5));
   const itemsOf = (id) => { const u = [...c.core, ...c.flex].find((x) => x.id === id); return u && u.itemRate >= 0.3 && u.items && u.items.length ? mainItems(u) : []; };
-  const sec = section('배치 (우리 기록 · 자리 추정)', `${BZ ? 'Blitz엔 이 덱과 핵심 유닛이 잘 맞는 덱 기록이 없어서, ' : ''}우리 기록에서 이 덱 판의 절반 넘게 나온 유닛으로 그렸어 · 자리는 그 유닛이 보통 서는 줄로 추정 (앞줄 탱커, 뒷줄 딜러) · 노란 테두리가 캐리 · 유닛 밑 템은 그 유닛이 주로 낀 템`);
+  const pool = typeof bzPool === 'function' ? bzPool(c) : [];
+  const sec = section(pool.length ? '빌드업 (비슷한 보드로 추정)' : '배치 (우리 기록 · 자리 추정)', `${BZ ? 'Blitz엔 이 덱과 핵심 유닛이 잘 맞는 덱 기록이 없어서, ' : ''}${pool.length ? '레벨 탭은 다른 덱들이 그 레벨에서 실제로 쓴 보드 중 이 덱 유닛이 가장 많은 거야 (흐린 유닛은 이 덱에 잘 안 쓰여서 나중에 빼는 유닛) · 최종은 ' : ''}우리 기록에서 이 덱 판의 절반 넘게 나온 유닛으로 그렸어 · 자리는 그 유닛이 보통 서는 줄로 추정 (앞줄 탱커, 뒷줄 딜러) · 노란 테두리가 캐리 · 유닛 밑 템은 그 유닛이 주로 낀 템`);
   const wrap = el('div', 'pview');
-  const info = el('div', 'pinfo'); info.append(el('small', null, `우리 기록 ${fmt(c.n)}판 · 평균 ${c.avg.toFixed(2)}등 · 레벨별 보드는 Blitz 기록이 있는 덱만`));
-  wrap.append(posBoard(pos, [c.carryId], false, itemsOf), info);
+  const stage = el('div', 'pstage'), tabs = el('div', 'ptabs'), info = el('div', 'pinfo');
+  const views = [{ tab: '최종' }, ...pool.map((x) => ({ tab: `Lv. ${x.lv}`, ...x }))];
+  const draw = (v) => {
+    [...tabs.children].forEach((t) => t.classList.toggle('on', t.textContent === v.tab));
+    if (!v.b) {
+      stage.replaceChildren(posBoard(pos, [c.carryId], false, itemsOf));
+      info.replaceChildren(el('small', null, `우리 기록 ${fmt(c.n)}판 · 평균 ${c.avg.toFixed(2)}등${pool.length ? '' : ' · 레벨별 보드는 Blitz 기록이 있는 덱만'}`));
+      return;
+    }
+    const p = v.b.p && Object.keys(v.b.p).length ? v.b.p : Object.fromEntries(v.b.u.map((id, i) => [id, i]));
+    stage.replaceChildren(posBoard(p, [c.carryId], false, itemsOf, v.temp) || el('p', 'note', '이 보드는 그릴 유닛이 없어.'));
+    // 판수·등수는 이 덱이 아니라 그 보드를 쓴 다른 덱의 기록
+    info.replaceChildren(el('small', null, `${v.b.u.length}명 중 ${v.b.u.length - v.temp.length}명이 이 덱 유닛 · 다른 덱(${bzName(v.from)})에서 ${fmt(v.b.n)}판 쓴 보드`));
+  };
+  if (views.length > 1) views.forEach((v) => { const t = el('button', null, v.tab); t.onclick = () => draw(v); tabs.append(t); });
+  wrap.append(stage);
+  if (views.length > 1) wrap.append(tabs);
+  wrap.append(info);
+  draw(views[0]);
   sec.append(wrap);
   box.replaceWith(sec);
 }
@@ -580,7 +602,7 @@ async function blitzBuild(box, c) {
   // 템 받이 (blitz.js bzHolder). 판수가 BZC.bzMin 미만이면 판수와 "판수 적음"을 붙임
   const hold = typeof bzHolder === 'function' ? bzHolder(c) : null;
   if (hold && champ(hold.id)) sec.append(el('p', 'note', `${c.carry || '캐리'} 템은 초반에 ${hold.name}한테 많이 들려 둠 (Blitz 기록${hold.low ? ` ${fmt(hold.n)}판 · 판수 적음` : ''})`));
-  sec.append(el('p', 'note', `Blitz 덱: ${B.name.replace(/DA_|19/g, '').replace(/_HeroAugment/g, '(영웅 증강)')} · 핵심 유닛이 겹치는 덱으로 짝지은 거라 조금 다를 수 있어. 흐린 판은 판수가 적어서 참고만 해 줘.`));
+  sec.append(el('p', 'note', `Blitz 덱: ${bzName(B)} · 핵심 유닛이 겹치는 덱으로 짝지은 거라 조금 다를 수 있어. 흐린 판은 판수가 적어서 참고만 해 줘.`));
   box.replaceWith(sec);
 }
 

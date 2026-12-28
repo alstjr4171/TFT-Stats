@@ -641,6 +641,8 @@ body.web .me-col { display: none !important; }
 .pboard.sm .ub { display: none; }
 .pview { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
 .pview.low .pstage { opacity: .55; }
+/* 이 덱에 잘 안 쓰는 임시 유닛 (짝 없는 덱의 레벨별 보드) */
+.pboard .hexwrap.ptemp { opacity: .38; }
 .ptabs { display: flex; width: 100%; max-width: 520px; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; }
 .ptabs button { flex: 1; padding: 8px 0; background: transparent; border: 0; color: var(--sub); font: inherit; cursor: pointer; }
 .ptabs button + button { border-left: 1px solid var(--line2); }
